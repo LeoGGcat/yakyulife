@@ -204,19 +204,21 @@ export function rpProData(proLogs,side){ /* team segments: a new block whenever 
        二刀流的球季在兩張表裡各出現一次，各自標自己那一側的定位。 */
     const dp=isP?(r.role?roleN(r.role):''):(r.p||'');
     cur.rows.push({y:r.y,champ:proChampionshipYear(r.y),age:r.age,lvl:o.lvl+(dp?'·'+dp:''),minor:o.minor,
-      inj:!!r.inj,txt,sv:s.SV||0,era,hr:s.HR||0,ops});
+      inj:!!r.inj,oneDay:!!s.oneDay,txt,sv:s.SV||0,era,hr:s.HR||0,ops});
   });
   /* career-best marks: SV + ERA for pitchers, HR + OPS for batters (ties all marked);
      a single pro season has no "best" to speak of, so 2+ rows are required */
+  /* 一日球員約的告別戰只有一局／一個打席，不算一個球季：不參與生涯最佳比較
+     （不然 ERA 最低的一年幾乎一定是那場 0.00），本身也不會被標成最佳。 */
   let bSV=0,bERA=null,bHR=0,bOPS=null;
-  const nRows=blocks.reduce((a,b)=>a+b.rows.length,0);
-  blocks.forEach(b=>b.rows.forEach(r=>{
+  const nRows=blocks.reduce((a,b)=>a+b.rows.filter(r=>!r.oneDay).length,0);
+  blocks.forEach(b=>b.rows.forEach(r=>{ if(r.oneDay)return;
     bSV=Math.max(bSV,r.sv); bHR=Math.max(bHR,r.hr);
     if(r.era!=null&&(bERA==null||r.era<bERA))bERA=r.era;
     if(r.ops!=null&&(bOPS==null||r.ops>bOPS))bOPS=r.ops; }));
   blocks.forEach(b=>b.rows.forEach(r=>{
     r.best=hd.map(()=>false);
-    if(nRows<2)return;
+    if(nRows<2||r.oneDay)return;
     if(isP){ if(bSV>0&&r.sv===bSV)r.best[3]=true; if(r.era!=null&&r.era===bERA)r.best[7]=true; }
     else { if(bHR>0&&r.hr===bHR)r.best[7]=true; if(r.ops!=null&&r.ops===bOPS)r.best[5]=true; } }));
   return {hd,blocks};

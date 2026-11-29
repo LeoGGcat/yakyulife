@@ -259,6 +259,10 @@ export function demotionAudit(cont){
 }
 export function offseasonTradeCheck(cont){
   if(S.stage!=='PRO'||!LV[S.lv].top||S.seasonFactor<=0){ cont(); return; }
+  /* 合約最後一年打完不會被交易：合約到期、他隊直接在自由市場簽就好，沒有理由付交易代價。
+     舊版會先交易到 B 隊、緊接著合約到期進 FA，市場又冒出 A 隊報價——B 隊等於白做一筆交易。
+     （這裡還沒扣掉剛打完的年度，所以 yrs<=1 就是「這季是合約最後一年」。） */
+  if(S.ct&&S.ct.yrs<=1){ cont(); return; }
   const star = ovr()>=LV[S.lv].par+4; /* 明星:綜合≥聯盟平均+4 */
   let p=15+ (S.tradeHeat||0); /* 基礎 15% + 累積怨氣 */
   if(S.traits.cancer)p+=25; if(S.traits.ambience)p+=20;
@@ -523,23 +527,23 @@ export function termChoice(o,d,baseTitle,onPick,onReject,rejectLabel,rejectDesc,
   choose(`<span class="ev-h">${baseTitle}</span>`+
     `<small>目前年薪：<b class="hl">${fmtMoney(now)}</b>${guarantee}｜市場依最近三季加權估值${health}</small>`,opts);
 }
-/* 母隊延長續約:提前綁約 */
+/* 母隊延長續約:提前綁約。旅外報價已經在 finishContractYear 先問過，這裡談完就直接進下一季。 */
 export function extensionOffer(o){
   const d=S.lastD||0;
   const remainingYears=Math.max(0,S.ct&&S.ct.yrs||0), mp=contractMarketProfile(d), tp=termParams(d,S.lv,mp);
   const maxOfferedYears=Math.max(tp.longEligible?tp.longY:0,tp.shortY);
   /* 新約若沒有增加任何保障年限，就只是拿新估值覆蓋舊約，不應包裝成提前延長。 */
-  if(maxOfferedYears<=remainingYears){ crossOffers(o); return; }
+  if(maxOfferedYears<=remainingYears){ advance(); return; }
   const remainingGuarantee=remainingContractGuarantee();
   termChoice(o,d,`母隊提前延長續約 · ${S.teamName()}（原合約剩 1 年）`,(y,m,annual,total)=>{
     const effectiveYear=S.year+1, team=S.teamName();
     /* 提前續約直接覆蓋剩餘舊約；下一球季起領新約，不額外多綁舊約年數。 */
     S.ct=makeContract(y,m,S.lv,d,annual,{extOffered:true},'延長合約');
     card('gold','延長續約',`為了提前留下你，<b class="hl">${team}</b>決定提前續約，開了一筆固定年薪 <b class="hl">${fmtMoneyFx(annual)}</b> × <b class="hl">${y} 年</b>的新約（合約總額 <b class="hl">${fmtMoneyFx(total)}</b>），並且從 <b class="hl">${effectiveYear} 年</b>生效！`); board(1);
-    crossOffers(o);
+    advance();
   }, ()=>{ /* 拒絕延長:維持原合約繼續跑 */
     card('info','婉拒延長',`你婉拒了母隊的提前延長，選擇打完現有合約再說。`);
-    crossOffers(o);
+    advance();
   },undefined,undefined,undefined,undefined,{total:remainingGuarantee,years:remainingYears});
 }
 /* ---------- FA 自由球員 ---------- */
@@ -697,8 +701,11 @@ export function rollCpblCrossOffers(o,d,rollJP,rollUSA){
   const usa=o>=57&&d>=2&&!!rollUSA();
   return {jp,usa};
 }
-export function crossOffers(o){
-  const fin=()=>advance();
+/* next：玩家留在原聯盟時要接著跑的流程（母隊延長／球團續約）。
+   旅外報價一律先於母隊簽約出現：先簽下母隊新約、下一秒又被海外挖走，
+   等於剛簽的約一天都沒打就作廢，所以順序是「先看海外 → 留下來才談母隊」。 */
+export function crossOffers(o,next){
+  const fin=()=>(next||advance)();
   const mp=contractMarketProfile(S.lastD||0);
   if((mp.status==='major'||mp.status==='rehab')&&(!mp.star||!chance(mp.status==='major'?35:20))){ fin(); return; }
   const priceBid=(of,lv)=>{ const target=contractMarketProfile(S.lastD||0,lv);

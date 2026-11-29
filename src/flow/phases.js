@@ -17,7 +17,7 @@ import {drawEvents, removeTrait, checkChampionTrait} from './events.js?v=2.1.8';
 import {loveEvent} from './love.js?v=2.1.8';
 import {runDraft, pathChoiceHS, pathChoiceU4, advance} from '../engine/draft.js?v=2.1.8';
 import {endGame} from '../ui/retire.js?v=2.1.8';
-import {canPlayTop, playedTop, startFarewellSeason, finishFarewellSeason, oneDayContract} from './farewell.js?v=2.1.8';
+import {canPlayTop, playedTop, freshContract, voidFreshContract, startFarewellSeason, finishFarewellSeason, oneDayContract} from './farewell.js?v=2.1.8';
 /* ================= 年度流程 ================= */
 export function startYear(){ S.yearOutsideIncome=0; stepQ.length=0; stepQ.push(phasePre,phaseMid,phaseEnd); divider(`${S.year} 年 · ${S.age} 歲 · ${stageLabel()}`); tlPush(); nextStep(); }
 /* 七下保送幾顆「6」。天才需要 5 顆，保送不足的部分要玩家自己擲出來。
@@ -403,11 +403,15 @@ export function phasePre(){
     }
     /* 能力還在一軍：打完這一季再走；只剩二軍水準：簽一日球員約，回一軍做最後一次出賽。見 farewell.js。 */
     /* 沒上過所屬體系的一軍：沒有「回到一軍」可言，維持原本的引退記者會。 */
+    /* 這個休賽季才簽的新約、一場都還沒打：不給一日球員約，記者會改成合意解約（不買斷），見 freshContract。 */
+    const fresh=freshContract();
     oldOpts.push(canPlayTop()
       ?{t:'宣布最後一季',warn:true,s:'打完本季後引退',f:()=>startFarewellSeason(afterAsk)}
-      :playedTop()
+      :playedTop()&&!fresh
       ?{t:'簽下一日球員約',warn:true,s:'回到一軍完成告別戰後引退',f:oneDayContract}
-      :{t:'召開引退記者會',warn:true,s:'結束選手生涯',f:()=>{buyoutRemaining(0.7,true);daibaFarewell(()=>endGame('功成身退，於 '+S.year+' 年宣布引退。'));}});
+      :{t:'召開引退記者會',warn:true,s:fresh?'新約一場未打，合意解約、不領剩餘薪資':'結束選手生涯',f:()=>{
+        if(fresh)voidFreshContract(); else buyoutRemaining(0.7,true);
+        daibaFarewell(()=>endGame('功成身退，於 '+S.year+' 年宣布引退。'));}});
     choose('又是一年春訓，身體大不如前了',oldOpts);
     return;
   }
@@ -532,15 +536,22 @@ export function finishContractYear(o){
   if(S.ct.annualSchedule&&S.ct.annualSchedule.length)S.ct.annualSchedule.shift();
   /* 母隊延長/換約時機:多年約跑到倒數第二年、或最後一張約剩1年,可談延長 */
   if(S.ct.yrs===1&&LV[S.lv].top&&!S.ct.extOffered&&S.faElig&&(S.lastD||0)>=1&&chance(45)){
-    S.ct.extOffered=true; extensionOffer(o); return;
+    /* 旅外報價先問：留在原聯盟才接著談母隊延長。反過來的話，剛跟母隊簽好的新約
+       下一秒就被海外合約蓋掉，一場都沒打就作廢。 */
+    S.ct.extOffered=true; crossOffers(o,()=>extensionOffer(o)); return;
   }
   if(S.ct.yrs<=0){
     if(LV[S.lv].top){
       if(S.faElig){ faFlow(o); return; }
       /* 菜鳥5年內:球團行使續約權,續短約,薪資不低於層級基數 */
-      const renewalProfile=contractMarketProfile(S.lastD||0), renewalD=renewalProfile.rating, renewalAnnual=controlledAnnual(S.lv,renewalD,renewalProfile.aav);
-      S.ct=makeContract(ri(1,2),1,S.lv,renewalD,renewalAnnual,{extOffered:false,controlled:true},'球團續約');
-      card('info','球團續約',`你仍在選秀球隊掌控期（服務 ${S.svc}/5 年），球團依服務年資與近年表現行使續約權——固定年薪 <b class="hl">${fmtMoneyFx(S.ct.annual)}</b> × <b class="hl">${S.ct.yrs} 年</b>，合約總額 <b class="hl">${fmtMoneyFx(S.ct.annual*S.ct.yrs)}</b>。`); board(1);
+      /* 先看旅外報價，留下來才由球團行使續約權（見 crossOffers 的 next）。 */
+      crossOffers(o,()=>{
+        const renewalProfile=contractMarketProfile(S.lastD||0), renewalD=renewalProfile.rating, renewalAnnual=controlledAnnual(S.lv,renewalD,renewalProfile.aav);
+        S.ct=makeContract(ri(1,2),1,S.lv,renewalD,renewalAnnual,{extOffered:false,controlled:true},'球團續約');
+        card('info','球團續約',`你仍在選秀球隊掌控期（服務 ${S.svc}/5 年），球團依服務年資與近年表現行使續約權——固定年薪 <b class="hl">${fmtMoneyFx(S.ct.annual)}</b> × <b class="hl">${S.ct.yrs} 年</b>，合約總額 <b class="hl">${fmtMoneyFx(S.ct.annual*S.ct.yrs)}</b>。`); board(1);
+        advance();
+      });
+      return;
     } else { S.ct=makeContract(ri(1,2),1,S.lv,currentSalaryRating(S.lastD||0),undefined,null,'球團續約'); } /* 非頂級層級 */
   }
   /* 仍在海外養成層級時，每個球季結束都讓玩家重新決定是否返台。

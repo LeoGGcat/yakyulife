@@ -67,6 +67,31 @@ try{
     out.never={btns:btns()};
     click('召開引退記者會');
     out.never.done=!!s.done; out.never.text=log().includes('功成身退');
+    /* 人在一軍、能力已掉到一軍門檻以下：仍可宣布最後一季（不看能力） */
+    s=mk('IF','CPBL','CPBL1',36); s.stats.CPBL=prior('IF'); phases.phasePre();
+    out.lowTop={btns:btns()};
+    /* 引退巡迴：榮譽（個人獎項＋冠軍，不分聯盟）≥ 12 才有；明星賽不算 */
+    const honors=n=>[...Array(n)].map((_,i)=>`${2030+i} ${i%2?'日職':'中職'}${i%3?'全壘打王':'總冠軍'}`);
+    s=mk('IF','CPBL','CPBL1',70); s.honors=[...honors(12),'2040 中職明星賽']; s.teamTally.CPBL={'新北騎士':8,'府城雄獅':3};
+    out.tour={score:fw.farewellTourScore()};
+    phases.phasePre(); click('宣布最後一季');
+    out.tour.flag=!!s.farewellTour; out.tour.spring=log().includes('引退巡迴');
+    /* 季末結算會換成引退畫面，所以巡迴卡先單獨畫一次來檢查文字，再走 phaseEnd */
+    document.getElementById('log').innerHTML=''; dom.divider('巡迴'); fw.farewellTourCard();
+    const tt=log();
+    document.getElementById('log').innerHTML=''; s.stage='PRO'; phases.phaseEnd();
+    out.tour.end={done:!!s.done,former:tt.includes('府城雄獅（老東家）'),
+      all:['台中猛獁','桃園金剛','台北恐龍','高雄神鵰'].every(t=>tt.includes(t)),own:tt.includes('最後一站回到 新北騎士'),
+      honor:s.honors.includes('2046 中職引退巡迴')};
+    s=mk('IF','CPBL','CPBL1',70); s.honors=[...honors(11),...[...Array(10)].map((_,i)=>`${2030+i} 中職明星賽`)];
+    phases.phasePre(); click('宣布最後一季');
+    out.noTour={flag:!!s.farewellTour,spring:log().includes('引退巡迴')};
+    s.stage='PRO'; phases.phaseEnd();
+    out.noTour.end=s.honors.some(h=>h.includes('引退巡迴'));
+    s=mk('OF','MiLB','MLB',70); s.orgTeam='洛城藍電'; s.honors=honors(14);
+    phases.phasePre(); click('宣布最後一季');
+    document.getElementById('log').innerHTML=''; dom.divider('巡迴'); fw.farewellTourCard();
+    out.mlbTour=(log().match(/另外 (\d+) 支球隊/)||[])[1];
     /* 3A 老將、以前上過大聯盟：一日大聯盟約，數據記進大聯盟 */
     s=mk('OF','MiLB','A3',40); s.stats.MLB=prior('OF'); phases.phasePre(); click('一日球員約');
     out.milb={done:!!s.done,G:s.stats.MLB.G,yr:s.stats.MLB.yr,text:log().includes('一日大聯盟球員約')};
@@ -110,6 +135,13 @@ try{
   assert.ok(result.tw.text.includes('最後一場'));
   assert.match(result.tw.line,/^投球 .*；打擊 /);
   assert.ok(!result.never.btns.some(t=>t.includes('一日球員約')),'沒上過一軍不應有一日球員約');
+  assert.ok(result.lowTop.btns.some(t=>t.includes('宣布最後一季')),'人在一軍就能宣布最後一季');
+  assert.ok(!result.lowTop.btns.some(t=>t.includes('一日球員約')));
+  assert.equal(result.tour.score,12,'明星賽不算榮譽');
+  assert.equal(result.tour.flag,true); assert.ok(result.tour.spring);
+  for(const [k,v] of Object.entries(result.tour.end))assert.ok(v,`引退巡迴 ${k}`);
+  assert.deepEqual(result.noTour,{flag:false,spring:false,end:false},'榮譽不足沒有引退巡迴');
+  assert.equal(result.mlbTour,'23','大聯盟只寫六站，其餘 23 隊一句帶過');
   assert.equal(result.never.done,true); assert.ok(result.never.text);
   assert.equal(result.milb.done,true);
   assert.ok(result.milb.text);
