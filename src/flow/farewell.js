@@ -15,7 +15,9 @@ import {endGame} from '../ui/retire.js?v=2.1.8';
      並在生涯年表多一列；但不算一個球季（不加年資、球隊年數、守位／角色年數）。
    ・從沒站上過這個體系的一軍 → 沒有「回到一軍」可言，維持原本的引退記者會。 */
 export function farewellTopLv(org=S.org){ const p=PATHS[org]; return p?p[p.length-1]:'CPBL1'; }
-export function canPlayTop(){ return S.stage==='PRO'&&ovr()>=LV[farewellTopLv()].min; }
+/* 宣布最後一季：人在一軍就可以（不看能力）；人在二軍但能力還站得上一軍門檻也可以。
+   舊版只看能力，36 歲起的衰退讓能力很快掉到門檻以下，模擬裡只有 36 歲那一年見得到。 */
+export function canPlayTop(){ return S.stage==='PRO'&&(!!LV[S.lv].top||ovr()>=LV[farewellTopLv()].min); }
 /* 一日球員約的前提：在所屬體系的一軍真的出賽過（中職一軍／日職一軍／大聯盟）。 */
 export function playedTop(){
   const t=S.stats&&S.stats[LV[farewellTopLv()].top];

@@ -67,6 +67,9 @@ try{
     out.never={btns:btns()};
     click('召開引退記者會');
     out.never.done=!!s.done; out.never.text=log().includes('功成身退');
+    /* 人在一軍、能力已掉到一軍門檻以下：仍可宣布最後一季（不看能力） */
+    s=mk('IF','CPBL','CPBL1',36); s.stats.CPBL=prior('IF'); phases.phasePre();
+    out.lowTop={btns:btns()};
     /* 3A 老將、以前上過大聯盟：一日大聯盟約，數據記進大聯盟 */
     s=mk('OF','MiLB','A3',40); s.stats.MLB=prior('OF'); phases.phasePre(); click('一日球員約');
     out.milb={done:!!s.done,G:s.stats.MLB.G,yr:s.stats.MLB.yr,text:log().includes('一日大聯盟球員約')};
@@ -110,6 +113,8 @@ try{
   assert.ok(result.tw.text.includes('最後一場'));
   assert.match(result.tw.line,/^投球 .*；打擊 /);
   assert.ok(!result.never.btns.some(t=>t.includes('一日球員約')),'沒上過一軍不應有一日球員約');
+  assert.ok(result.lowTop.btns.some(t=>t.includes('宣布最後一季')),'人在一軍就能宣布最後一季');
+  assert.ok(!result.lowTop.btns.some(t=>t.includes('一日球員約')));
   assert.equal(result.never.done,true); assert.ok(result.never.text);
   assert.equal(result.milb.done,true);
   assert.ok(result.milb.text);
