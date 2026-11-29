@@ -1,6 +1,8 @@
 import {S} from '../core/state.js?v=2.1.8';
-import {R, clamp} from '../core/rng.js?v=2.1.8';
-import {LV, PATHS} from '../data/teams.js?v=2.1.8';
+import {R, clamp, pick} from '../core/rng.js?v=2.1.8';
+import {LV, PATHS, CPBL_TEAMS, NPB_TEAMS, MLB_TEAMS} from '../data/teams.js?v=2.1.8';
+import {isCareerScoringAward} from '../engine/award-rules.js?v=2.1.8';
+import {tlNote} from '../ui/timeline.js?v=2.1.8';
 import {card, board} from '../ui/dom.js?v=2.1.8';
 import {pitG, pitH, pitBB, ipFromOuts, outsFromIP, statLine, normalizeBatterStats, normalizePitchingStats} from '../engine/season.js?v=2.1.8';
 import {ovr, ovrPit, ovrBat} from '../engine/ability.js?v=2.1.8';
@@ -38,13 +40,59 @@ export function voidFreshContract(){
 }
 
 /* 引退季：春訓宣布、球季照跑但出賽與打席減半（season.js simSeason），phaseEnd 看到 farewellYr 就收尾。 */
+/* ---------- 引退巡迴 ----------
+   宣布最後一季時，生涯榮譽夠多（不分聯盟）就加上球場巡迴：每到一個客場，地主隊都會在賽前獻上祝福。
+   榮譽＝會進入生涯評價的個人獎項（MVP、最佳投手／打者、各項王、金手套…）＋冠軍（聯盟總冠軍、
+   日本一、世界大賽、經典賽／12 強）。明星賽、新人王、國際賽名次、學生大賽不算。
+   門檻 12：模擬 1,400 個生涯，在 36 歲後宣布最後一季的球員約三分之一辦得到。 */
+export const FAREWELL_TOUR_MIN=12;
+const TOUR_CHAMP=/(?:總冠軍|日本一|世界大賽冠軍|經典賽冠軍|12強賽冠軍)$/;
+export function farewellTourScore(honors=S.honors){
+  return (honors||[]).reduce((n,h)=>{ const a=String(h).replace(/^\d{4}\s+/,'');
+    return n+(isCareerScoringAward(a)||TOUR_CHAMP.test(a)?1:0); },0);
+}
+export function farewellTourEligible(){ return S.stage==='PRO'&&!!LV[S.lv].top&&farewellTourScore()>=FAREWELL_TOUR_MIN; }
+const TOUR_LG={CPBL:'中職',NPB:'日職',MLB:'大聯盟'};
+const tourTeams=org=>org==='CPBL'?CPBL_TEAMS:org==='NPB'?NPB_TEAMS:MLB_TEAMS;
+const TOUR_GIFTS_ALL=['一張刻著你生涯成績的紀念牌匾','全隊球員簽名的紀念球','一把手工打造的搖椅——「退休之後，好好坐下來休息」',
+  '從他們主場挖起、封進玻璃瓶的一罐紅土','一張他們主場看台的座椅，椅背上印著你的背號','一幅球迷合力完成的巨幅畫像',
+  '當地最有名的一瓶酒，附上總教練手寫的卡片','一支釣竿——「以後週末有空了」','一段剪輯了你在他們主場所有精彩畫面的影片',
+  '一件背後印著你名字與背號的他們家球衣'];
+const TOUR_GIFTS_BAT=['一塊從他們主場拆下來、簽滿名字的一壘壘包','你第一次在他們主場擊出安打的那顆球——他們一直收在球團資料室裡'];
+const TOUR_GIFTS_PIT=['一塊從他們主場投手丘切下來的投手板','你第一次在他們主場登板時用的那顆球——他們一直收在球團資料室裡'];
+function tourGift(used){
+  const pool=[...TOUR_GIFTS_ALL,...(S.pos==='P'?TOUR_GIFTS_PIT:S.pos==='TW'?[...TOUR_GIFTS_PIT,...TOUR_GIFTS_BAT]:TOUR_GIFTS_BAT)]
+    .filter(g=>!used.has(g));
+  const g=pick(pool.length?pool:TOUR_GIFTS_ALL); used.add(g); return g;
+}
+/* 季末：逐隊列出祝福。老東家（這個聯盟待過的其他球隊）會特別寫；大聯盟三十隊只寫幾站，其餘一句帶過。 */
+export function farewellTourCard(){
+  const org=S.org, lg=TOUR_LG[LV[S.lv].top]||'', own=S.orgTeam;
+  const tally=(S.teamTally&&S.teamTally[LV[S.lv].top])||{};
+  const others=tourTeams(org).filter(t=>t!==own);
+  const former=others.filter(t=>(tally[t]||0)>0), rest=others.filter(t=>!former.includes(t));
+  const maxStops=org==='MiLB'?6:others.length;
+  const stops=[...former,...rest].slice(0,Math.max(former.length,maxStops));
+  const used=new Set();
+  const lines=stops.map(t=>former.includes(t)
+    ?`<b class="hl">${t}</b>（老東家）：你走出客隊休息區的那一刻，全場起立。他們放了你當年在這裡的出場曲，送上${tourGift(used)}。`
+    :`<b class="hl">${t}</b>：賽前送上${tourGift(used)}。`);
+  const more=others.length-stops.length;
+  card('gold','引退巡迴',`這一季，每到一座客場，比賽開始前都會先為你停下來。${lg}的每一支球隊，都準備了要送給你的東西：<br>`+
+    lines.join('<br>')+(more>0?`<br>……還有另外 <b class="hl">${more}</b> 支球隊，也都在自己的主場跟你道別。`:'')+
+    `<br>最後一站回到 <b class="hl">${own}</b> 的主場。你這才發現，這一整年，你跟每一座球場都好好說過再見了。`);
+}
+
 export function startFarewellSeason(cont){
   S.farewellYr=S.year;
+  S.farewellTour=farewellTourEligible();
   card('gold','最後一季',`春訓第一天，你就跟球團、跟球迷說了：<b class="hl">這是最後一年</b>。身體還撐得住${LV[S.lv].n}的強度，所以你決定好好打完這一季，讓每一座球場、每一個曾經為你加油的人，都有機會跟你道別。<br>但你也跟總教練說好了：<b class="hl">把一半的上場機會留給二軍上來的年輕人</b>。你當年也是這樣，被一位老將讓出位置，才有了第一次站上一軍的機會——現在輪到你把這份機會交出去。<br><b class="hl">本季出賽數與打席（投手為出賽場次）打五折。</b>`);
+  if(S.farewellTour)card('gold','引退巡迴',`消息一出，${TOUR_LG[LV[S.lv].top]||''}其他球隊陸續打來電話：<b class="hl">你這一季到他們主場比賽時，他們想為你辦一場告別儀式</b>。一路走來拿下 <b class="hl">${farewellTourScore()}</b> 項個人獎項與冠軍，聯盟決定把你的最後一季變成一場<b class="hl">引退巡迴</b>。`);
   cont();
 }
 export function finishFarewellSeason(){
   S.farewellYr=null;
+  if(S.farewellTour&&S.stage==='PRO'&&LV[S.lv].top){ farewellTourCard(); S.honors.push(`${S.year} ${TOUR_LG[LV[S.lv].top]}引退巡迴`); tlNote(3,'引退巡迴'); }
   buyoutRemaining(0.7,false); /* 本季薪資已在季末入帳，只結清之後的年度 */
   daibaFarewell(()=>endGame(`${S.year} 年球季打完最後一場比賽，結束引退巡禮，正式高掛球鞋。`));
 }
