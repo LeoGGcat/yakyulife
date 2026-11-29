@@ -90,7 +90,8 @@ export function maybeIntl(done){
       /* 先產生並保存本屆成績；事件卡與生涯結算共用同一份資料，不在結算時重骰 */
       let intlSt;
       { const a=S.ab, par=intlFmt.par, clutch=S.traits.clutch?1:0;
-        const TW=S.pos==='TW';
+        /* 二刀流的 TJ 復健年(S.pitchOut)：聯盟一整季沒登板，國家隊也只能以打者身分徵召。 */
+        const TW=S.pos==='TW'&&!S.pitchOut;
         /* 二刀流在國際賽兩邊都上：投球走先發線(短期賽最多一到兩場先發)，打擊照樣每場先發。
            被安打／保送存在 pH/pBB，跟職業球季同一個約定——共用 H/BB 會被打擊側蓋掉。 */
         if(S.pos==='P'||TW){ const dd=(a.vel+a.ctl+a.brk)/3-par;
@@ -151,7 +152,7 @@ export function maybeIntl(done){
       if(i<=2)S.honors.push(`${S.year} ${name}${rk}`);
       if(i===0){ tlNote(3,(wbc?'經典賽':'12強')+'冠軍'); checkChampionTrait(); }
       let ex=''; const mvpRate=intlMvpRate(intlSt,i); if(chance(mvpRate)){S.honors.push(`${S.year} ${name}MVP`);ex='你憑本屆表現被選為<b class="hl">賽會MVP</b>！';}
-      card(i<=1?'gold':'info',name,`中華隊最終成績：<b class="hl">${rk}</b>（團隊出賽 ${teamGames} 場）。${ex}<br><b>本屆個人成績：</b>${intlStatLine(intlSt)}。${S.traits.clutch?'<span class="up">（大心臟：大賽表現加成）</span>':''}<br>獲得能力點 <b class="hl">${gpts}</b> 點。${S.traits.intlace?'國家英雄不知何謂疲憊。':'國際賽的高強度消耗，讓下季受傷風險上升。'}`);
+      card(i<=1?'gold':'info',name,`中華隊最終成績：<b class="hl">${rk}</b>（團隊出賽 ${teamGames} 場）。${ex}<br><b>本屆個人成績：</b>${S.pos==='TW'&&S.pitchOut?'（手肘還在復健，這次只以打者身分入選）':''}${intlStatLine(intlSt)}。${S.traits.clutch?'<span class="up">（大心臟：大賽表現加成）</span>':''}<br>獲得能力點 <b class="hl">${gpts}</b> 點。${S.traits.intlace?'國家英雄不知何謂疲憊。':'國際賽的高強度消耗，讓下季受傷風險上升。'}`);
       done(); }},
     ];
   if(!forced)opts.push({t:'以調整為由婉拒',s:'列管期已過，終於能說不',f:done});

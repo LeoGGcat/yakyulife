@@ -21,6 +21,19 @@ export function playedTop(){
   const t=S.stats&&S.stats[LV[farewellTopLv()].top];
   return S.stage==='PRO'&&!!t&&((t.G||0)>0||(t.GP||0)>0||(t.IP||0)>0);
 }
+/* 這個休賽季才簽下、一場都還沒打的合約（自由市場、續約、延長、轉隊）。
+   簽完約隔年春訓就簽一日球員約，等於拿了簽約金又領七成買斷、球團一場比賽都沒拿到——
+   這種情況不給一日球員約，引退記者會則改成雙方合意解約、不再給付。 */
+export function freshContract(){
+  const ct=S.ct; if(S.stage!=='PRO'||!ct||!ct.__ctid)return false;
+  const rec=(S.contracts||[]).find(c=>c.id===ct.__ctid);
+  if(!rec||rec.y<S.year-1)return false; /* 舊存檔或更早簽的約：照原本的買斷 */
+  return !(S.log||[]).some(r=>r.st&&r.ctId===ct.__ctid);
+}
+export function voidFreshContract(){
+  card('info','合意解約',`合約才剛簽下，你還沒替 <b class="hl">${S.teamName?S.teamName():S.orgTeam}</b> 打過一場比賽。雙方坐下來談過之後合意解約——你不想白拿這份薪水，球團也尊重你的決定，<b class="hl">剩餘合約不再給付</b>。`);
+  S.ct.yrs=0;
+}
 
 /* 引退季：春訓宣布、球季照跑但出賽與打席減半（season.js simSeason），phaseEnd 看到 farewellYr 就收尾。 */
 export function startFarewellSeason(cont){
