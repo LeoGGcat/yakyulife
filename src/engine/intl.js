@@ -20,7 +20,7 @@ export function intlWalks(st){
 export function intlStatLine(st){
   if(twIntl(st)){
     const era=baseballERA(st);
-    return `投 ${st.GP} 場｜${fmtIP(st.IP)} 局｜${st.W} 勝｜${st.SO} 三振｜ERA ${era==null?'-':era.toFixed(2)}`+
+    return `投 ${st.GP} 場｜${fmtIP(st.IP)} 局｜${st.W} 勝｜${st.SV?`${st.SV} 救援｜`:''}${st.SO} 三振｜ERA ${era==null?'-':era.toFixed(2)}`+
       `　／　打 ${st.G} 場｜${st.PA} 打席｜打擊率 ${st.AB>0?(st.H/st.AB).toFixed(3).replace(/^0/,''):'-'}｜${st.HR} 轟｜${st.RBI} 打點`;
   }
   if(S.pos==='P'){
@@ -48,7 +48,7 @@ export function intlMvpRate(st,finish){
     return st.IP+st.SO*1.5+st.W*8+(st.SV||0)*6+Math.max(0,eraRef-era)*5-Math.max(0,era-eraRef)*4; };
   const batScore=()=>{ const avg=st.AB>0?st.H/st.AB:0;
     return st.H*2+st.HR*8+st.RBI*2+Math.max(0,avg-avgRef)*100; };
-  if(twIntl(st))score=pitScore()-(st.SV||0)*6+batScore();
+  if(twIntl(st))score=pitScore()+batScore(); /* 二刀流後援的救援跟純投手一樣計分 */
   else if(S.pos==='P')score=pitScore();
   else score=batScore();
   const finalistMult=finish===0?1:.2;
@@ -91,14 +91,17 @@ export function maybeIntl(done){
       let intlSt;
       { const a=S.ab, par=intlFmt.par, clutch=S.traits.clutch?1:0;
         const TW=S.pos==='TW';
-        /* 二刀流在國際賽兩邊都上：投球走先發線(短期賽最多一到兩場先發)，打擊照樣每場先發。
+        /* 二刀流在國際賽兩邊都上：打擊照樣每場先發，投球沿用球季中的定位(先發／中繼／終結者)。
+           舊版二刀流一律走先發線，球季是終結者的二刀流到國際賽會變成先發投手。
            被安打／保送存在 pH/pBB，跟職業球季同一個約定——共用 H/BB 會被打擊側蓋掉。 */
         if(S.pos==='P'||TW){ const dd=(a.vel+a.ctl+a.brk)/3-par;
           /* 【修正】區分先發與後援，並將局數與出賽場次連動，符合國際賽球數限制 */
           let g, ip, w=0;
           /* 勝投機率跟著球隊走：名次越好，代表隊贏的場次越多。預賽出局的球隊也會贏球，所以不再是 0。 */
           const winPct=[50,45,40,30,20][i]+clutch*8;
-          if(isSP()||TW){
+          /* 定位跟著球季走：S.role 在季前定好、整季不變，國際賽在季後才打，所以就是這一季的定位。 */
+          const starter=isSP();
+          if(starter){
             g = teamGames>=6?ri(1,2):1; /* 預賽／八強最多一場先發，進四強或 12 強複賽後才可能二度先發 */
             /* 逐場產生先發局數(配合球數限制，單場大約 4.5~7 局)，勝投逐場判定：
                先發投手沒投滿 5 局(15 個出局數)不能拿勝投——舊版用整屆一次骰，4.2 局也會記勝。 */
@@ -125,9 +128,11 @@ export function maybeIntl(done){
           const era=clamp(E.era+(h9-E.h9)*0.38+(bb9-E.bb9)*0.32+(hr9-hrLg)*1.45-(k9-E.k9)*0.04
             -clutch*.35+N0(0.25),1.0,9.0);
           const pit={IP:ip,SO:Math.round(ip/9*k9),pHR:Math.round(ip/9*hr9),ER:Math.round(era*ip/9),W:w};
+          /* 救援成功只屬於後援：先發不會有，二刀流的終結者／中繼跟純投手同一個機率。 */
+          const sv=!starter&&chance(30+clutch*6)?1:0;
           intlSt=TW
-            ?{GP:g,...pit,pH:Math.round(ip/9*h9),pBB:Math.round(ip/9*bb9),SV:0}
-            :{G:g,...pit,H:Math.round(ip/9*h9),BB:Math.round(ip/9*bb9),SV:!isSP()&&chance(30+clutch*6)?1:0};
+            ?{GP:g,...pit,pH:Math.round(ip/9*h9),pBB:Math.round(ip/9*bb9),SV:sv}
+            :{G:g,...pit,H:Math.round(ip/9*h9),BB:Math.round(ip/9*bb9),SV:sv};
         }
         if(S.pos!=='P'){ const E=LV[intlFmt.lv].env;
           const qb=a.con*0.5+a.pow*0.2+a.eye*0.18+a.spd*0.12; /* 同步賽季的打擊綜合值 */
