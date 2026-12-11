@@ -15,6 +15,7 @@ import {capTeam, careerMilestones, honorGroups, honorSections, posLegendPhrase, 
 import {shareImageSheet} from './share-image.js?v=2.1.8';
 import {GIRL} from '../data/girls.js?v=2.1.8';
 import {FAMILY, FAMILY_UNMET, FAMILY_LIFE_OF, FAMILY_SECOND, FAMILY_KID_N} from '../data/family.js?v=2.1.8';
+import {SOLO, DUO} from '../data/solo.js?v=2.1.8';
 /* ================= 結算圖資料建構 =================
    Data builders for shareImage()'s canvas layout (design handoff 2026-08-14).
    All values come from S.*; the in-game settlement cards are untouched. */
@@ -902,6 +903,34 @@ export function familyEnding(life,sub){
     .replace(/\{job\}/g,o.job||'').replace(/\{off\}/g,o.off||'').replace(/\{kid\}/g,FAMILY_KID_N[Math.min(4,kids)]);
   return {title:f.t,body:[met?f.her.ok:f.her.no,mid,end].map(fill).join('<br><br>')};
 }
+/* 沒有結婚的人的結局（文本在 data/solo.js）：單身／離婚是「一個人」，交往中是「兩個人」。已婚回傳 null，交給 familyEnding。
+   孩子只會是前段婚姻的；她的消息寫最後一位分開的人（love.past 裡 yr 最大），看分開時她的章節數決定目標達成與否。 */
+export function soloEnding(life,sub){
+  const L=S.love; if(!L||L.st==='married')return null;
+  const o=sub||{}, exes=L.exes||[], kids=exes.reduce((n,e)=>n+Math.max(0,e.kids||0),0);
+  const fill=(t,met,her)=>t.replace(/\[\[([^|\]]*)\|([^\]]*)\]\]/g,(_,a,b)=>met?a:b)
+    .replace(/\{job\}/g,o.job||'').replace(/\{off\}/g,o.off||'').replace(/\{kid\}/g,FAMILY_KID_N[Math.min(4,kids)]).replace(/\{her\}/g,her||'她');
+  const g=L.st==='dating'&&L.pid?GIRL[L.pid]:null;
+  if(g){
+    const f=FAMILY[g.id], e=DUO.end[g.id], d=DUO.life[life]; if(!f||!e||!d)return null;
+    let mid=typeof d==='string'?d:(kids>0?d.kids:d.none);
+    if(L.apart)mid+='<br><br>'+DUO.far;
+    const end=((L.relRef||0)>=1?DUO.refused+'<br><br>':'')+e.body;
+    return {pre:'兩個人',title:e.t,body:[(L.ch||0)>=3?f.her.ok:f.her.no,mid,end].map(t=>fill(t,true,g.n)).join('<br><br>')};
+  }
+  const s=SOLO.life[life]; if(!s)return null;
+  const never=!(L.datedTimes||0)&&!exes.length;
+  const path=SOLO.path[never?'never':exes.length?(kids>0?'divorcedKids':'divorced'):'parted'];
+  let first=path.body;
+  ['confidante','jiejiri','scum'].forEach(k=>{ if(S.traits&&S.traits[k])first+='<br><br>'+SOLO.tags[k]; });
+  const parts=[first,typeof s==='string'?s:(kids>0?s.kids:s.none)];
+  let lastId=null,last=null;
+  Object.entries(L.past||{}).forEach(([id,p])=>{ if(SOLO.news[id]&&(!last||p.yr>=last.yr)){ lastId=id; last=p; } });
+  if(!never&&last){ const n=SOLO.news[lastId];
+    parts.push(fill(n.body+(last.how==='cheat'?SOLO.cheat:n.tail),(last.ch||0)>=3)); }
+  parts.push(never?SOLO.end.never:kids>0?SOLO.end.kids:SOLO.end.none);
+  return {pre:'一個人',title:path.t,body:parts.map(t=>fill(t,true)).join('<br><br>')};
+}
 export function retireScene(tiers){
   /* tiers: {CPBL:{i,sc},NPB:...,MLB:...} 有出賽才有 */
   /* 生涯代表聯盟＝出賽最久的頂級聯盟;分級取生涯最佳(i 最小) */
@@ -1155,12 +1184,16 @@ export function endGame(reason){
     card('gold','第二人生',body);
     const fam=familyEnding(FAMILY_SECOND[si].life,FAMILY_SECOND[si]);
     if(fam)card('gold','家・〈'+fam.title+'〉',fam.body);
+    const solo=soloEnding(FAMILY_SECOND[si].life,FAMILY_SECOND[si]);
+    if(solo)card('gold',solo.pre+'・〈'+solo.title+'〉',solo.body);
   }else{
     const ending=postCareerEnding(tiersByLg);
     endingForShare=ending;
     card('gold','退役後・〈'+ending.title+'〉',ending.body);
     const fam=familyEnding(FAMILY_LIFE_OF[ending.key]);
     if(fam)card('gold','家・〈'+fam.title+'〉',fam.body);
+    const solo=soloEnding(FAMILY_LIFE_OF[ending.key]);
+    if(solo)card('gold',solo.pre+'・〈'+solo.title+'〉',solo.body);
   }
   /* 一鍵分享 */
   const sh=document.createElement('div'); sh.className='card share-career';
