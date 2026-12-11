@@ -1,10 +1,10 @@
-import {S} from '../core/state.js?v=2.1.7';
-import {R, pick, chance, clamp} from '../core/rng.js?v=2.1.7';
-import {ABL, POS_AB} from '../data/abilities.js?v=2.1.7';
-import {card, choose, board} from '../ui/dom.js?v=2.1.7';
-import {addAb, addAbStat, statBonusTxt, abGainTxt} from '../engine/ability.js?v=2.1.7';
-import {GIRLS, GIRL, COUNTRY_N, TW_JOBS} from '../data/girls.js?v=2.1.7';
-import {FAR_END, FAR_GOOD} from '../data/girls-far.js?v=2.1.7';
+import {S} from '../core/state.js?v=2.1.8';
+import {R, pick, chance, clamp} from '../core/rng.js?v=2.1.8';
+import {ABL, POS_AB} from '../data/abilities.js?v=2.1.8';
+import {card, choose, board} from '../ui/dom.js?v=2.1.8';
+import {addAb, addAbStat, statBonusTxt, abGainTxt} from '../engine/ability.js?v=2.1.8';
+import {GIRLS, GIRL, COUNTRY_N, TW_JOBS} from '../data/girls.js?v=2.1.8';
+import {FAR_END, FAR_GOOD} from '../data/girls-far.js?v=2.1.8';
 
 /* ================= 戀愛系統（v2.1.0 重置） =================
    流程：好感事件（三選一）→ 好感滿 100 → 告白 75% → 交往（她的三章故事，任一章後可求婚）
@@ -98,7 +98,7 @@ export function loveEvent(next){
   if(S.stage!=='PRO'||S.age<20){ next(); return; }
   const L=ensureLove(), pc=playerCountry();
   if((L.st==='dating'||L.st==='married')&&GIRL[L.pid]){
-    if(L.lastC&&L.lastC!==pc){ L.lastC=pc; abroadEvent(next); return; }
+    if(L.lastC&&L.lastC!==pc){ const from=L.lastC; L.lastC=pc; abroadEvent(next,from); return; }
     L.lastC=pc;
     coupleYear(next); return;
   }
@@ -485,7 +485,7 @@ function datingScene(g,done){
 }
 
 /* ---------- 旅外：跨國轉聯盟時觸發 ---------- */
-function abroadEvent(next){
+function abroadEvent(next,from){
   const L=S.love, g=GIRL[L.pid], pc=playerCountry();
   if(L.apart&&pc===L.herC){ /* 回到她所在的國家：團聚 */
     L.apart=false; L.apartYrs=0; addBond(10); const gt=loveGainTxt('sta',1); board(1);
@@ -493,8 +493,15 @@ function abroadEvent(next){
     card('gold','團聚',fg&&fg.meet?`${farFill(fg.meet)}——${gt}，感情值 +10。`
       :`你回到 ${COUNTRY_N[pc]}。${hl(g.n)} 來機場接你。她第一句話不是「我好想你」，而是興奮地說起她最近的${g.work}。你聽著聽著就笑了——分開的這幾年，你們都長大了——${gt}，感情值 +10。`);
     next(); return; }
-  if(L.apart){ addBond(-5);
-    card('info','更遠了',`你轉往 ${COUNTRY_N[pc]}，${hl(g.n)} 還在 ${COUNTRY_N[L.herC]}。你們打開手機的世界時鐘，重新加了一個時區。感情值 −5。`);
+  if(L.apart){ /* 遠距中換國家：依你跟她之間的時差變化，判斷是更近、差不多還是更遠 */
+    const d=apartShift(from,pc,L.herC);
+    if(d<0){ addBond(5);
+      card('good','近了一點',`你轉往 ${COUNTRY_N[pc]}，${hl(g.n)} 還在 ${COUNTRY_N[L.herC]}。時差從 ${TZ[from][L.herC]} 小時變成 ${TZ[pc][L.herC]} 小時，飛一趟只要三個多小時。你們把手機世界時鐘上多出來的那個時區刪掉了。感情值 +5。`);
+    }else if(d===0){
+      card('info','換了一座城市',`你轉往 ${COUNTRY_N[pc]}，${hl(g.n)} 還在 ${COUNTRY_N[L.herC]}。換了一個國家，你們之間還是隔著一整個太平洋，時差也還是十幾個小時。她傳來一句：「新的城市，記得拍給我看。」`);
+    }else{ addBond(-5);
+      card('info','更遠了',`你轉往 ${COUNTRY_N[pc]}，${hl(g.n)} 還在 ${COUNTRY_N[L.herC]}。你們打開手機的世界時鐘，重新加了一個時區。感情值 −5。`);
+    }
     next(); return; }
   const home=pc===g.c; /* 這次是回她的家鄉 */
   if(!mayFollow(g,L.herC,pc)){ /* 夢想還沒達成：她不會離開原本的國家 */
@@ -509,6 +516,13 @@ function abroadEvent(next){
       next(); }},
     {t:'告訴她：你的人生在這裡，留下來沒關係',main:true,s:'直接走遠距路線｜感情值 +5',f:()=>{
       addBond(5); stayApart(g,home,false); next(); }}]);
+}
+/* 遠距中你換國家時，跟她的距離變化：−1 更近、0 差不多（時差差距 ≤2 小時）、1 更遠。
+   例：她在日本，你從美國轉回台灣是更近；她在美國，你在台日之間轉是差不多。 */
+export function apartShift(from,to,herC){
+  const a=(TZ[from]||{})[herC], b=(TZ[to]||{})[herC];
+  if(a==null||b==null)return 1;
+  return b<a-2?-1:b>a+2?1:0;
 }
 /* 她願不願意跟著出國：夢想（三章）達成前不離開原本的國家。
    唯一例外是早瀨美咲（體育主播，目標是派駐大聯盟），她只會從日本跟到美國。 */

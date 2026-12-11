@@ -1,20 +1,21 @@
-import {S, blankStat, bucketOf} from '../core/state.js?v=2.1.7';
-import {R, ri, SEED} from '../core/rng.js?v=2.1.7';
-import {OFFICIAL_URL} from '../config.js?v=2.1.7';
-import {LV, LG_N, CPBL_TEAMS, NPB_TEAMS, MLB_TEAMS, teamNick} from '../data/teams.js?v=2.1.7';
-import {TIER_TH, FAN, RP_LV_SUF} from '../data/economy.js?v=2.1.7';
-import {TRAIT_KEYS} from '../data/traits.js?v=2.1.7';
-import {$, card, choose, divider, board, actClear} from './dom.js?v=2.1.7';
-import {careerTimelineCard, tlNote} from './timeline.js?v=2.1.7';
-import {traitNames, traitTagStyle, traitColorRank} from './traits.js?v=2.1.7';
-import {roleN, fmtIP, outsFromIP, ipFromOuts, slgOf, baseballERA, baseballWHIP, pitG, pitBB} from '../engine/season.js?v=2.1.7';
-import {fmtMoney} from '../engine/contract.js?v=2.1.7';
-import {isChampionshipYear, isProChampionshipYear} from '../engine/championship.js?v=2.1.7';
+import {S, blankStat, bucketOf} from '../core/state.js?v=2.1.8';
+import {R, ri, SEED} from '../core/rng.js?v=2.1.8';
+import {OFFICIAL_URL} from '../config.js?v=2.1.8';
+import {LV, LG_N, CPBL_TEAMS, NPB_TEAMS, MLB_TEAMS, teamNick} from '../data/teams.js?v=2.1.8';
+import {TIER_TH, FAN, RP_LV_SUF} from '../data/economy.js?v=2.1.8';
+import {TRAIT_KEYS} from '../data/traits.js?v=2.1.8';
+import {$, card, choose, divider, board, actClear} from './dom.js?v=2.1.8';
+import {careerTimelineCard, tlNote} from './timeline.js?v=2.1.8';
+import {traitNames, traitTagStyle, traitColorRank} from './traits.js?v=2.1.8';
+import {roleN, fmtIP, outsFromIP, ipFromOuts, slgOf, baseballERA, baseballWHIP, pitG, pitBB} from '../engine/season.js?v=2.1.8';
+import {fmtMoney} from '../engine/contract.js?v=2.1.8';
+import {isChampionshipYear, isProChampionshipYear} from '../engine/championship.js?v=2.1.8';
 import {capTeam, careerMilestones, honorGroups, honorSections, posLegendPhrase, primaryPos, statTable, tierOf, yearRanges, honorText,
-  twoWayView, twHasPit, twHasBat, statTables, yrsOf} from '../engine/career.js?v=2.1.7';
-import {shareImageSheet} from './share-image.js?v=2.1.7';
-import {GIRL} from '../data/girls.js?v=2.1.7';
-import {FAMILY, FAMILY_UNMET, FAMILY_LIFE_OF, FAMILY_SECOND, FAMILY_KID_N} from '../data/family.js?v=2.1.7';
+  twoWayView, twHasPit, twHasBat, statTables, yrsOf} from '../engine/career.js?v=2.1.8';
+import {shareImageSheet} from './share-image.js?v=2.1.8';
+import {GIRL} from '../data/girls.js?v=2.1.8';
+import {FAMILY, FAMILY_UNMET, FAMILY_LIFE_OF, FAMILY_SECOND, FAMILY_KID_N} from '../data/family.js?v=2.1.8';
+import {SOLO, DUO} from '../data/solo.js?v=2.1.8';
 /* ================= 結算圖資料建構 =================
    Data builders for shareImage()'s canvas layout (design handoff 2026-08-14).
    All values come from S.*; the in-game settlement cards are untouched. */
@@ -865,8 +866,10 @@ export function oldGhostLongCareerComment(pos){
   return `今年新人大物引退時，${pos==='TW'?'二刀流':pos==='P'?'先發投手':'第四棒'}{n}`;
 }
 export function postCareerEndingKeys(tiers,kids,internationalAppearances){
+  /* 〈下一個壘包〉一定要有孩子。已婚時只看這段婚姻的孩子：結算後面的「家」寫的是現在這個家，
+     不能出現「陪孩子打少棒」卻接「你們家沒有孩子」。單身／離婚時，前段婚姻的孩子照算。 */
   const childCount=kids===undefined
-    ?Math.max(0,(S.love&&S.love.kids)||0)+((S.love&&S.love.exes)||[]).reduce((n,ex)=>n+Math.max(0,ex.kids||0),0)
+    ?Math.max(0,(S.love&&S.love.kids)||0)+(S.love&&S.love.st==='married'?0:((S.love&&S.love.exes)||[]).reduce((n,ex)=>n+Math.max(0,ex.kids||0),0))
     :Math.max(0,Number(kids)||0);
   const internationalCount=internationalAppearances===undefined
     ?Math.max(0,Number(S.intlCount)||0)
@@ -899,6 +902,34 @@ export function familyEnding(life,sub){
   const fill=t=>t.replace(/\[\[([^|\]]*)\|([^\]]*)\]\]/g,(_,a,b)=>met?a:b)
     .replace(/\{job\}/g,o.job||'').replace(/\{off\}/g,o.off||'').replace(/\{kid\}/g,FAMILY_KID_N[Math.min(4,kids)]);
   return {title:f.t,body:[met?f.her.ok:f.her.no,mid,end].map(fill).join('<br><br>')};
+}
+/* 沒有結婚的人的結局（文本在 data/solo.js）：單身／離婚是「一個人」，交往中是「兩個人」。已婚回傳 null，交給 familyEnding。
+   孩子只會是前段婚姻的；她的消息寫最後一位分開的人（love.past 裡 yr 最大），看分開時她的章節數決定目標達成與否。 */
+export function soloEnding(life,sub){
+  const L=S.love; if(!L||L.st==='married')return null;
+  const o=sub||{}, exes=L.exes||[], kids=exes.reduce((n,e)=>n+Math.max(0,e.kids||0),0);
+  const fill=(t,met,her)=>t.replace(/\[\[([^|\]]*)\|([^\]]*)\]\]/g,(_,a,b)=>met?a:b)
+    .replace(/\{job\}/g,o.job||'').replace(/\{off\}/g,o.off||'').replace(/\{kid\}/g,FAMILY_KID_N[Math.min(4,kids)]).replace(/\{her\}/g,her||'她');
+  const g=L.st==='dating'&&L.pid?GIRL[L.pid]:null;
+  if(g){
+    const f=FAMILY[g.id], e=DUO.end[g.id], d=DUO.life[life]; if(!f||!e||!d)return null;
+    let mid=typeof d==='string'?d:(kids>0?d.kids:d.none);
+    if(L.apart)mid+='<br><br>'+DUO.far;
+    const end=((L.relRef||0)>=1?DUO.refused+'<br><br>':'')+e.body;
+    return {pre:'兩個人',title:e.t,body:[(L.ch||0)>=3?f.her.ok:f.her.no,mid,end].map(t=>fill(t,true,g.n)).join('<br><br>')};
+  }
+  const s=SOLO.life[life]; if(!s)return null;
+  const never=!(L.datedTimes||0)&&!exes.length;
+  const path=SOLO.path[never?'never':exes.length?(kids>0?'divorcedKids':'divorced'):'parted'];
+  let first=path.body;
+  ['confidante','jiejiri','scum'].forEach(k=>{ if(S.traits&&S.traits[k])first+='<br><br>'+SOLO.tags[k]; });
+  const parts=[first,typeof s==='string'?s:(kids>0?s.kids:s.none)];
+  let lastId=null,last=null;
+  Object.entries(L.past||{}).forEach(([id,p])=>{ if(SOLO.news[id]&&(!last||p.yr>=last.yr)){ lastId=id; last=p; } });
+  if(!never&&last){ const n=SOLO.news[lastId];
+    parts.push(fill(n.body+(last.how==='cheat'?SOLO.cheat:n.tail),(last.ch||0)>=3)); }
+  parts.push(never?SOLO.end.never:kids>0?SOLO.end.kids:SOLO.end.none);
+  return {pre:'一個人',title:path.t,body:parts.map(t=>fill(t,true)).join('<br><br>')};
 }
 export function retireScene(tiers){
   /* tiers: {CPBL:{i,sc},NPB:...,MLB:...} 有出賽才有 */
@@ -1153,12 +1184,16 @@ export function endGame(reason){
     card('gold','第二人生',body);
     const fam=familyEnding(FAMILY_SECOND[si].life,FAMILY_SECOND[si]);
     if(fam)card('gold','家・〈'+fam.title+'〉',fam.body);
+    const solo=soloEnding(FAMILY_SECOND[si].life,FAMILY_SECOND[si]);
+    if(solo)card('gold',solo.pre+'・〈'+solo.title+'〉',solo.body);
   }else{
     const ending=postCareerEnding(tiersByLg);
     endingForShare=ending;
     card('gold','退役後・〈'+ending.title+'〉',ending.body);
     const fam=familyEnding(FAMILY_LIFE_OF[ending.key]);
     if(fam)card('gold','家・〈'+fam.title+'〉',fam.body);
+    const solo=soloEnding(FAMILY_LIFE_OF[ending.key]);
+    if(solo)card('gold',solo.pre+'・〈'+solo.title+'〉',solo.body);
   }
   /* 一鍵分享 */
   const sh=document.createElement('div'); sh.className='card share-career';
